@@ -8,6 +8,7 @@ import RescheduleModal from "./RescheduleModal";
 import { RevisionSkeleton } from "./LoadingSkeletons";
 import { getSubjectTheme } from "./subjectTheme";
 import { useSnapshotQuery } from "./useSnapshotQuery";
+import { DAY_MS, getDhakaDayBucket } from "./todoAgendaTime";
 
 type ReviewConcept = {
   _id: Id<"concepts">;
@@ -20,6 +21,8 @@ type ReviewConcept = {
   subjectColor?: string;
   subjectIcon?: string;
 };
+
+const bengaliNumber = new Intl.NumberFormat("bn-BD");
 
 type ActiveModalState =
   | { type: "review"; concept: ReviewConcept }
@@ -49,7 +52,16 @@ export default function RevisionDashboard() {
   }
 
   const { overdue, dueToday, upcoming, stats } = dashboardData;
-  const activeReviews = [...overdue, ...dueToday];
+  const today = getDhakaDayBucket(now);
+  const activeReviews = [
+    ...overdue.map((concept) => ({
+      concept,
+      overdueDays: concept.nextReviewAt === undefined
+        ? undefined
+        : (today - getDhakaDayBucket(concept.nextReviewAt)) / DAY_MS,
+    })),
+    ...dueToday.map((concept) => ({ concept, overdueDays: undefined })),
+  ];
 
   const formatDate = (ts: number) =>
     new Date(ts).toLocaleDateString("bn-BD", {
@@ -128,13 +140,11 @@ export default function RevisionDashboard() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4">
-            {activeReviews.map((concept) => (
+            {activeReviews.map(({ concept, overdueDays }) => (
               <ReviewItemCard
                 key={concept._id}
                 concept={concept}
-                isOverdue={Boolean(
-                  concept.nextReviewAt && concept.nextReviewAt < now - 86400000
-                )}
+                overdueDays={overdueDays}
                 onReview={() => setActiveModal({ type: "review", concept })}
                 onReschedule={() => setActiveModal({ type: "reschedule", concept })}
                 formatDate={formatDate}
@@ -239,14 +249,14 @@ function FilterPill({
 
 function ReviewItemCard({
   concept,
-  isOverdue,
+  overdueDays,
   isUpcoming,
   onReview,
   onReschedule,
   formatDate,
 }: {
   concept: ReviewConcept;
-  isOverdue?: boolean;
+  overdueDays?: number;
   isUpcoming?: boolean;
   onReview: () => void;
   onReschedule: () => void;
@@ -289,14 +299,16 @@ function ReviewItemCard({
           <div className="flex flex-wrap items-center gap-2 mt-1">
             <span
               className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                isOverdue
-                  ? "bg-red-100 text-red-600"
+                overdueDays !== undefined
+                  ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200"
                   : isUpcoming
                     ? "bg-slate-100 text-slate-500 dark:bg-surface-container dark:text-gray-500"
                     : "bg-emerald-100 text-brand-green"
               }`}
             >
-              {isOverdue ? "বিগত" : isUpcoming ? upcomingLabel : "আজকের"}
+              {overdueDays !== undefined
+                ? `${bengaliNumber.format(overdueDays)} দিন ধরে বাকি`
+                : isUpcoming ? upcomingLabel : "আজকের"}
             </span>
             <span className="text-[10px] text-gray-400 font-mono-code">
               লেভেল: {concept.repetitionLevel ?? 0}
